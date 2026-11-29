@@ -3,12 +3,14 @@ import math
 import operator
 import os
 import json
+import csv
 import subprocess
 import sys
 
 import numpy as np
 
 from .helpers import get_settings, get_model_labels, MODEL_PATH
+from .v3_taxonomy import GLOBAL_12K, GEO_305, labels_12k
 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 os.environ['CUDA_VISIBLE_DEVICES'] = ''
@@ -22,9 +24,20 @@ except ImportError:
 log = logging.getLogger(__name__)
 GEO_CACHE_WORKER = os.path.join(os.path.dirname(__file__), '..', 'v3_geo_cache.py')
 GEO_V3_NAME = 'BirdNET+_Geomodel_V3.0.4_Global_14K'
+GEO_V3_MODELS = {'v3.0.4': GEO_V3_NAME, 'v3.0.5': GEO_305}
 
 
-def get_geo_v3_labels():
+def get_geo_v3_labels(mode='v3.0.4', acoustic_model=None):
+    if mode == 'v3.0.5':
+        path = os.path.join(MODEL_PATH, GEO_305 + '_Labels.csv')
+        with open(path, encoding='utf-8-sig', newline='') as source:
+            rows = [(row['birdnet_id'], row['scientific_name']) for row in csv.DictReader(source)]
+        if len(rows) != 14057 or len({birdnet_id for birdnet_id, _ in rows}) != len(rows):
+            raise ValueError('Unexpected Geomodel 3.0.5 taxonomy')
+        if acoustic_model == GLOBAL_12K:
+            acoustic = labels_12k(MODEL_PATH)
+            return [acoustic.get(birdnet_id) for birdnet_id, _ in rows]
+        return [name for _, name in rows]
     with open(os.path.join(MODEL_PATH, GEO_V3_NAME + '_Labels.txt'), encoding='utf-8') as source:
         rows = [line.rstrip('\n').split('\t') for line in source]
     if len(rows) != 14082 or any(len(row) != 3 for row in rows):
@@ -43,6 +56,8 @@ def get_model(model=None):
         return BirdNetV2_4(conf.getfloat('SENSITIVITY'))
     elif model == 'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned':
         return BirdNetV3Preview()
+    elif model == GLOBAL_12K:
+        return BirdNetV3Global12K()
     elif model == 'Perch_v2':
         return Perch()
     elif model == 'BirdNET-Go_classifier_20250916':
@@ -124,18 +139,18 @@ class BirdNetV3Preview(Basemodel):
     def __init__(self):
         self.labels = get_model_labels(self.model_name)
         self._unique_labels = len(set(self.labels)) == len(self.labels)
-        self._geo_mode = get_settings().get('GEO_MODEL', 'v3.0.4' if
+        self._geo_mode = get_settings().get('GEO_MODEL', 'v3.0.5' if
                             os.path.isfile('/etc/birdnet/geomodel-v3.enabled') else 'legacy')
-        if self._geo_mode not in ('off', 'legacy', 'v3.0.4'):
+        if self._geo_mode not in ('off', 'legacy', *GEO_V3_MODELS):
             raise ValueError('Unknown GEO_MODEL setting')
-        self._geomodel_v3 = self._geo_mode == 'v3.0.4'
-        self._geo_labels = (get_geo_v3_labels() if self._geomodel_v3 else
+        self._geomodel_v3 = self._geo_mode in GEO_V3_MODELS
+        self._geo_labels = (get_geo_v3_labels(self._geo_mode, self.model_name) if self._geomodel_v3 else
                             get_model_labels('BirdNET_GLOBAL_6K_V2.4_Model_FP16'))
         self._unknown_species = set(self.labels) - set(self._geo_labels)
         conf = get_settings()
         self._geo_position = (conf.getfloat('LATITUDE'), conf.getfloat('LONGITUDE'))
         request = dict(lat=self._geo_position[0], lon=self._geo_position[1],
-                       version=conf.getint('DATA_MODEL_VERSION'), geo_v3=self._geomodel_v3,
+                       version=conf.getint('DATA_MODEL_VERSION'), geo_mode=self._geo_mode,
                        threshold=conf.getfloat('SF_THRESH'))
         # The worker exits before acoustic allocation, releasing all range-model
         # tensors and allocator arenas. Settings changes restart the analyzer.
@@ -146,7 +161,7 @@ class BirdNetV3Preview(Basemodel):
                                     text=True, capture_output=True, timeout=180, check=True)
             self._geo_cache = json.loads(result.stdout)
         log.info('Geofilter: %s; labels=%d; matched=%d; unmatched retained=%d; threshold=%s',
-                 GEO_V3_NAME + '_FP32' if self._geomodel_v3 else self._geo_mode, len(self._geo_labels),
+                 GEO_V3_MODELS.get(self._geo_mode, self._geo_mode), len(self._geo_labels),
                  len(set(self.labels) & set(self._geo_labels)), len(self._unknown_species),
                  conf.getfloat('SF_THRESH'))
         self._geo_week = None
@@ -154,8 +169,10 @@ class BirdNetV3Preview(Basemodel):
         if threads not in (1, 2, 4):
             raise ValueError('BIRDNET_V3_THREADS must be 1, 2 or 4')
         log.info('V3 inference threads: %d', threads)
-        from .v3_runtime import create
-        self.interpreter = create(tflite, os.path.join(MODEL_PATH, self.model_name + '.tflite'), threads)
+        from .v3_runtime import allocate, create
+        path = os.path.join(MODEL_PATH, self.model_name + '.tflite')
+        self.interpreter = (allocate(tflite.Interpreter, path, threads) if self.model_name == GLOBAL_12K
+                            else create(tflite, path, threads))
         input_info = self.interpreter.get_input_details()[0]
         self._input_layer_idx = input_info['index']
         outputs = [d for d in self.interpreter.get_output_details()
@@ -215,7 +232,11 @@ class BirdNetV3Preview(Basemodel):
     def get_species_list(self):
         if self._geo_mode == 'off':
             return []
-        return list({self._geo_labels[i] for i in self._geo_cache[self._geo_week]} | self._unknown_species)
+        return list(({self._geo_labels[i] for i in self._geo_cache[self._geo_week]} - {None}) | self._unknown_species)
+
+
+class BirdNetV3Global12K(BirdNetV3Preview):
+    model_name = GLOBAL_12K
 
 
 class BirdNetV1(BirdNet):

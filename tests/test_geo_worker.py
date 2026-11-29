@@ -30,8 +30,8 @@ class GeoWorkerTest(unittest.TestCase):
             def set_meta_data(self, *args): pass
             def get_species_list(self, labels): return [labels[1]]
         models.get_meta_model = lambda *args: Legacy()
-        models.get_geo_v3_labels = lambda: ['a', 'b']
-        models.GEO_V3_NAME = 'fixture'
+        models.get_geo_v3_labels = lambda mode: ['a', 'b']
+        models.GEO_V3_MODELS = {'v3.0.5': 'fixture'}
         models.tflite = types.SimpleNamespace(Interpreter=Interpreter)
         helpers.get_model_labels = lambda *args: ['a', 'b']
         helpers.MODEL_PATH = '/fixture/models'
@@ -41,7 +41,7 @@ class GeoWorkerTest(unittest.TestCase):
         return json.loads(output.getvalue()), calls
 
     def test_v3_worker_constructs_model_path_and_all_weeks(self):
-        result, calls = self.run_worker({'geo_v3': True, 'lat': 55, 'lon': 37, 'threshold': .5})
+        result, calls = self.run_worker({'geo_mode': 'v3.0.5', 'lat': 55, 'lon': 37, 'threshold': .5})
         self.assertEqual(Path(calls[0]).name, 'fixture_FP32.tflite')
         self.assertEqual(set(result), {str(i) for i in range(-1, 49)})
         self.assertTrue(all(value == [1] for value in result.values()))

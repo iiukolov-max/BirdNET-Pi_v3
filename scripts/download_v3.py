@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import time
 import urllib.request
+from zipfile import ZipFile
 
 
 def matches(path, artifact):
@@ -21,8 +22,29 @@ def matches(path, artifact):
     return digest.hexdigest() == artifact['sha256']
 
 
+def extract_artifacts(archive, artifacts, directory):
+    with tempfile.TemporaryDirectory(prefix='.v3-archive-', dir=directory) as folder:
+        staging = Path(folder)
+        download({'artifacts': [archive]}, staging)
+        with ZipFile(staging / archive['name']) as bundle:
+            for artifact in artifacts:
+                name = artifact['name']
+                member = bundle.getinfo(artifact['member'])
+                if member.is_dir() or member.file_size != artifact['bytes']:
+                    raise ValueError('Unexpected archive member size: ' + name)
+                temporary = staging / name
+                with bundle.open(member) as source, temporary.open('xb') as output:
+                    shutil.copyfileobj(source, output, 1024 * 1024)
+                if not matches(temporary, artifact):
+                    raise ValueError('Model checksum/size mismatch: ' + name)
+                os.chmod(temporary, 0o644)
+                os.replace(temporary, directory / name)
+                print('Extracted and verified: ' + name)
+
+
 def download(manifest, directory):
     directory.mkdir(parents=True, exist_ok=True)
+    archives = {}
     for artifact in manifest['artifacts']:
         name = artifact['name']
         if Path(name).name != name or name in ('.', '..'):
@@ -30,6 +52,11 @@ def download(manifest, directory):
         target = directory / name
         if matches(target, artifact):
             print('Verified existing artifact: ' + name)
+            continue
+        if 'archive' in artifact:
+            archive = artifact['archive']
+            contract = (archive['name'], archive['url'], archive['bytes'], archive['sha256'])
+            archives.setdefault(contract, []).append(artifact)
             continue
         if shutil.disk_usage(directory).free < artifact['bytes'] + 16 * 1024**2:
             raise RuntimeError('Insufficient disk space for ' + name)
@@ -66,6 +93,10 @@ def download(manifest, directory):
             finally:
                 if temporary is not None:
                     temporary.unlink(missing_ok=True)
+    for (name, url, size, sha256), artifacts in archives.items():
+        if shutil.disk_usage(directory).free < size + sum(row['bytes'] for row in artifacts) + 16 * 1024**2:
+            raise RuntimeError('Insufficient disk space for ' + name)
+        extract_artifacts(dict(name=name, url=url, bytes=size, sha256=sha256), artifacts, directory)
 
 
 def main():

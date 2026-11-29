@@ -1,6 +1,5 @@
 """BirdNET V3 batch inference service for an allowlisted local network."""
 import argparse
-import csv
 import hashlib
 import io
 import json
@@ -13,8 +12,8 @@ import zipfile
 import ipaddress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODEL_SHA = 'f4af6290690e0031cd785d4c810167af83467ce1426f4eba249ca994681000db'
-LABELS_SHA = '8124b0ea2d187104c5e2cd95a0f937165647e20349c8fd34d4d5ef991821f8f0'
+MODEL_SHA = 'ae9c42ae50e39f4d70fb1e5a90549456f8357a183450b60afb88d3f1061f8928'
+LABELS_SHA = '88d976477fac81127ac8ac4c215c37749d0a6537944112ea606d321317cb7640'
 MAX_BODY = 256 * 1024**2
 
 
@@ -23,42 +22,7 @@ def digest(data):
 
 
 class Engine:
-    def __init__(self, model, labels, cache, threads=4):
-        import numpy as np
-        import tensorflow as tf
-        if digest(Path(model).read_bytes()) != MODEL_SHA or digest(Path(labels).read_bytes()) != LABELS_SHA:
-            raise ValueError('Model or labels checksum mismatch')
-        with open(labels, encoding='utf-8-sig', newline='') as f:
-            rows = list(csv.DictReader(f, delimiter=';'))
-        if len(rows) != 11560 or any(int(r['idx']) != i for i, r in enumerate(rows)):
-            raise ValueError('Unexpected label order')
-        self.labels = [r['sci_name'] for r in rows]
-        self.np = np
-        self.cache = Path(cache)
-        self.cache.mkdir(parents=True, exist_ok=True)
-        self.model = tf.lite.Interpreter(model_path=str(model), num_threads=threads)
-        self.input = self.model.get_input_details()[0]['index']
-        self.model.resize_tensor_input(self.input, [1, 96000])
-        self.model.allocate_tensors()
-        self.output = next(d['index'] for d in self.model.get_output_details() if list(d['shape']) == [1, 11560])
-        self.lock = threading.Lock()
-        self.started = time.time()
-        self.files = 0
-        self.hits = 0
-        self.threads = threads
-        self.predict(np.random.default_rng(42).normal(0, .02, 96000).astype('float32'), 10)
-
-    def predict(self, chunk, top_k):
-        np = self.np
-        if not np.any(chunk):
-            return [[name, 0.] for name in self.labels[:top_k]]
-        self.model.set_tensor(self.input, chunk[None, :])
-        self.model.invoke()
-        values = self.model.get_tensor(self.output)[0]
-        if not np.isfinite(values).all():
-            raise ValueError('Non-finite model output')
-        indices = np.argsort(-values, kind='stable')[:top_k]
-        return [[self.labels[i], float(values[i])] for i in indices]
+    protocol_identity = (MODEL_SHA, LABELS_SHA)
 
     def analyze(self, data, overlap, top_k):
         import soundfile as sf
@@ -89,9 +53,6 @@ class Engine:
             chunks.append(chunk)
         return {'predictions': self.predict_many(chunks, top_k), 'duration': len(audio) / rate}
 
-    def predict_many(self, chunks, top_k):
-        return [self.predict(chunk, top_k) for chunk in chunks]
-
     def batch(self, body):
         with zipfile.ZipFile(io.BytesIO(body)) as archive:
             if len(archive.infolist()) > 101 or sum(i.file_size for i in archive.infolist()) > MAX_BODY:
@@ -99,11 +60,12 @@ class Engine:
             if len(set(archive.namelist())) != len(archive.namelist()):
                 raise ValueError('Duplicate ZIP member')
             request = json.loads(archive.read('manifest.json'))
-            if request.get('schema') != 1 or request.get('model_sha256') != MODEL_SHA or request.get('labels_sha256') != LABELS_SHA:
+            model_sha, labels_sha = self.protocol_identity
+            if request.get('schema') != 1 or request.get('model_sha256') != model_sha or request.get('labels_sha256') != labels_sha:
                 raise ValueError('Incompatible protocol/model/labels')
             overlap = float(request['overlap']); top_k = int(request['top_k'])
             items = request['items']
-            if not math.isfinite(overlap) or not 0 <= overlap < 3 or not 1 <= top_k <= 11560 or not 1 <= len(items) <= 100:
+            if not math.isfinite(overlap) or not 0 <= overlap < 3 or not 1 <= top_k <= len(self.labels) or not 1 <= len(items) <= 100:
                 raise ValueError('Invalid batch parameters')
             if set(archive.namelist()) != {'manifest.json'} | {r['member'] for r in items} or len({r['member'] for r in items}) != len(items):
                 raise ValueError('Manifest/member mismatch')
@@ -114,7 +76,7 @@ class Engine:
                     sha = digest(data)
                     if len(data) > 16 * 1024**2 or sha != item['sha256'] or len(data) != item['size']:
                         raise ValueError('Source checksum/size mismatch')
-                    cache_key = digest(json.dumps([1, getattr(self,'cache_identity',MODEL_SHA), LABELS_SHA, sha, overlap, top_k]).encode())
+                    cache_key = digest(json.dumps([1, self.cache_identity, labels_sha, sha, overlap, top_k]).encode())
                     path = self.cache / (cache_key + '.json')
                     began = time.monotonic()
                     try:
@@ -129,8 +91,8 @@ class Engine:
                         results.append(dict(result, member=item['member'], sha256=sha, seconds=time.monotonic()-began))
                     except (ValueError, RuntimeError) as error:
                         results.append({'member':item['member'], 'sha256':sha, 'error':str(error)[:500]})
-            return {'schema':1, 'model_sha256':MODEL_SHA, 'labels_sha256':LABELS_SHA,
-                    'backend':getattr(self,'backend','tflite-cpu'), 'items':results}
+            return {'schema':1, 'model_sha256':model_sha, 'labels_sha256':labels_sha,
+                    'backend':self.backend, 'items':results}
 
 
 def serve(engine, port, bind='127.0.0.1', allowed_clients=None, addresses=None):
@@ -149,9 +111,17 @@ def serve(engine, port, bind='127.0.0.1', allowed_clients=None, addresses=None):
 
         def do_GET(self):
             if self.client_address[0] not in allowed:return self.send(403,{'error':'Device is not allowed'})
+            if self.path == '/v1/labels' and hasattr(engine, 'remote_labels'):
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/csv; charset=utf-8')
+                self.send_header('Content-Length', str(len(engine.remote_labels)))
+                self.end_headers()
+                self.wfile.write(engine.remote_labels)
+                return
             if self.path != '/health':return self.send(404, {'error':'Not found'})
-            self.send(200, {'ready':True,'model_sha256':MODEL_SHA,'labels_sha256':LABELS_SHA,
-                            'backend':getattr(engine,'backend','tflite-cpu'),
+            model_sha, labels_sha = engine.protocol_identity
+            self.send(200, {'ready':True,'model_sha256':model_sha,'labels_sha256':labels_sha,
+                            'backend':engine.backend,
                             'addresses':sorted(addresses),
                             'threads':engine.threads,'analyzed_files':engine.files,'cache_hits':engine.hits})
 
@@ -177,6 +147,8 @@ def serve(engine, port, bind='127.0.0.1', allowed_clients=None, addresses=None):
 
 
 if __name__ == '__main__':
+    from gpu import ONNXEngine
+
     parser=argparse.ArgumentParser()
     parser.add_argument('--model',required=True);parser.add_argument('--labels',required=True)
     parser.add_argument('--cache',required=True);parser.add_argument('--threads',type=int,default=4)
@@ -185,4 +157,4 @@ if __name__ == '__main__':
     parser.add_argument('--advertise-ip',action='append',default=[])
     args=parser.parse_args()
     if not 1 <= args.threads <= 16:parser.error('threads must be 1..16')
-    serve(Engine(args.model,args.labels,args.cache,args.threads),args.port,args.bind,args.allow_client,args.advertise_ip)
+    serve(ONNXEngine(args.model,args.labels,args.cache,args.threads, backend='cpu'),args.port,args.bind,args.allow_client,args.advertise_ip)

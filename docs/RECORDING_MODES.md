@@ -1,4 +1,4 @@
-# Recording modes (unreleased candidate)
+# Recording modes
 
 ## Service launch permissions
 
@@ -8,7 +8,7 @@ Recording and both automatic/manual BirdNET analyzers are excluded from the perm
 
 Every managed unit uses a systemd ExecCondition to read the current configuration before executing the service. Denied starts are skipped rather than treated as service crashes. Settings use the existing transaction and lock; failures restore the prior configuration. Unit restoration also respects the current permissions. The installer/updater installs these conditions through install_recording_modes.sh.
 
-Fresh installations default to all six permissions checked, Normal, full BirdNET V3 preview3.1 and Geomodel V3.0.4. Both geomodel files are pinned by size and SHA256 in the model manifest and downloaded by the existing installer. Existing configuration files are not replaced by these defaults.
+Fresh installations default to Normal with BirdNET+ Global 12K 3.0.1 and Geomodel 3.0.5. All six service permissions are enabled. See [model sources](MODEL_SOURCES.md).
 
 Basic Settings → Recording mode selects:
 
@@ -17,7 +17,7 @@ Basic Settings → Recording mode selects:
 
 Both modes use **Recording Length** and **Extractions Audio Format** in Advanced Settings (`RECORDING_LENGTH` and `AUDIOFMT`). There are no separate archive length/format settings. Economy supports FLAC, MP3, Ogg, Opus and WAV. Recording continues through a bounded memory buffer (at most 16 MiB) while the previous encoder closes. Capture has higher scheduling priority than manual inference. Files are published only after their encoder finishes. Graceful stop finalizes the last short segment. Abrupt power loss can leave an unfinished file in `.partial`; it is preserved and logged for recovery.
 
-Cleanup has one setting: maximum disk usage, 85% by default (15% free). Internal batches contain at most 100 oldest files and repeat until usage is at or below that limit. The free-space reserve is at least 512 MiB when starting cleanup and 1 GiB when finishing. Each batch is followed by another free-space check. Only completed recorder-named files in the dedicated archive are eligible; active files, symlinks, detection clips, database and system files are excluded. If the reserve cannot be restored, recording stops with an error instead of filling the filesystem.
+Archive cleanup uses the maximum disk usage setting (default 85%). It sorts completed audio from Archive and Extracted/By_Date by recording timestamp. Each group contains the recording’s hard links and matching PNG spectrograms. If an audio name or PNG is protected, the entire group is retained. The recorder and the periodic disk check share a lock and check available space after each batch of up to 100 groups. Interrupted segments, symbolic links, orphan PNGs and the database are outside this cleanup. Capture stops with an error if cleanup cannot restore the space reserve.
 
 Mode, format, segment length and cleanup settings persist across reboot. Basic Settings switches use rollback on startup failure; mode changes restart capture and cause a short gap. Economy checks and disables additional BirdNET services at boot and on entry; returning to Normal restores their saved states. Caddy/PHP stay available. Archive capture supports the microphone input; RTSP remains available in Normal.
 
@@ -25,7 +25,7 @@ The Overview page shows an **Analyze files** button in a separate block on the r
 
 Successful files are tracked by name, size and modification time in the same SQLite transaction as their detections and skipped on later runs. Failures remain eligible for retry. Successful source recordings are removed only after the detections/completion transaction commits and the original file fingerprint is rechecked. Failed files remain for retry. Disk cleanup may remove unprocessed files when space runs out. An opened file stays readable if cleanup unlinks it; files removed before opening are reported as missing. Detection extraction uses each file's actual duration even after Recording Length changes.
 
-Validated on the Trixie test card: both mode transitions, real microphone FLAC, five codec formats on synthetic audio, lossless PCM equivalence for FLAC/WAV, oldest-100 cleanup in an isolated fixture, invalid cleanup rejection and switch rollback. Full clean installation/upgrade and long-term disk-fill testing remain separate checks. This candidate has not been published to GitHub.
+Validated on the Trixie test card: both mode transitions, real microphone FLAC, five codec formats on synthetic audio, lossless PCM equivalence for FLAC/WAV, oldest-100 cleanup in an isolated fixture, invalid cleanup rejection and switch rollback. Full clean installation/upgrade and long-term disk-fill testing remain separate checks. The device measurements above are historical.
 
 Basic and Advanced Settings enqueue background jobs and show their completion or error. Unchanged settings do not restart services. Relevant changes restart only affected services that were already active; entering Normal intentionally restores automatic analysis. Caddy/PHP remain available.
 

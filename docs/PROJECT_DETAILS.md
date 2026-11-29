@@ -8,7 +8,7 @@ Archived from the project README when the landing page was shortened. For instal
 
 BirdNET-Pi V3 extends [Nachtzuster/BirdNET-Pi](https://github.com/Nachtzuster/BirdNET-Pi) with BirdNET V3 Preview support, manual detection verification and a reviewed-detections export available from the web interface.
 
-The current preview release is [v3-preview.2](https://github.com/iiukolov-max/BirdNET-Pi_v3/releases/tag/v3-preview.2). Clean-card Trixie installation stages, recording, V3 inference and reboot startup were tested on Raspberry Pi Zero 2 W. The installation was interrupted and resumed; a complete uninterrupted run of the revised installer and a full existing-device upgrade remain untested. Bookworm compatibility has not been verified with this release.
+The historic release described in this section is [v3-preview.2](https://github.com/iiukolov-max/BirdNET-Pi_v3/releases/tag/v3-preview.2). Clean-card Trixie installation stages, recording, V3 inference and reboot startup were tested on Raspberry Pi Zero 2 W. The installation was interrupted and resumed; a complete uninterrupted run of the revised installer and a full existing-device upgrade remain untested. Bookworm compatibility has not been verified with this release.
 
 ## Preview 2: installation and startup fixes
 
@@ -34,7 +34,7 @@ See [release notes](../RELEASE_NOTES.md), [Trixie installation](TRIXIE_INSTALLAT
 
 BirdNET+ V3 broadens acoustic monitoring beyond birds: its classifier includes **mammals, insects and amphibians**, with smaller sets of other animal labels. It identifies sounds from the animals represented in its label list; support for a group does not mean coverage of every species in that group. The official preview describes broader animal coverage and an expanded training dataset. [Official V3 documentation](https://github.com/birdnet-team/birdnet-V3.0-dev).
 
-The **pinned Preview 3.1 label file used by this release contains 11,560 output labels**. Counting its `class` column gives:
+The **pinned label file used by the historical Preview 3.1 integration contains 11,560 output labels**. Counting its `class` column gives:
 
 | Group | Labels in the pinned model | Examples from its label list |
 | --- | ---: | --- |
@@ -51,7 +51,7 @@ V3 also introduces 32 kHz audio input, a revised architecture and training proce
 
 #### Integration and model selection
 
-- New installations use **BirdNET+ V3.0 Developer Preview 3.1, Global 11K, FP16 pruned** by default.
+- The historical preview used **BirdNET+ V3.0 Developer Preview 3.1, Global 11K, FP16 pruned**. See the [current README](../README.md) for Global 12K.
 
 - Previous BirdNET models remain available under **Tools → Settings**.
 
@@ -244,4 +244,3 @@ The included `scripts/power_metrics.py` helper provides a bounded rotating log o
 Export generation/download was tested through the development device's web interface. Isolated tests cover TP/FP changes and removal, preservation of 79,341 detections and 4,050 reviews during database migration, model-download integrity, boot configuration transformations and update failure handling. Privileged service/dependency/model actions were simulated in the updater tests.
 
 Clean-card installation stages and reboot startup were tested on Trixie, with an interrupted dependency stage resumed separately. A complete uninterrupted run of the revised installer, Bookworm installation, attached RTC read, long-term stability and a complete device upgrade remain untested. Recognition comparisons are not independent accuracy benchmarks, and development measurements do not establish performance on every board. This release does not include a bird/noise prefilter.
-

@@ -1,10 +1,10 @@
 # Batch analysis on a computer
 
-Only V3 Preview3.1 is supported. Choosing CPU or CUDA changes the inference
-backend, not the model version. Other models require a separate adapter.
+Both the CPU and NVIDIA CUDA backends run the official BirdNET+ Global 12K
+3.0.1 FP16 ONNX model. Use the matching Global 12K client on Raspberry Pi.
 
 The computer receives source recordings over HTTP on the local network and
-returns BirdNET V3 Preview 3.1 predictions. Raspberry Pi applies its own settings,
+returns Global 12K predictions. Raspberry Pi applies its own settings,
 geographic filter, species lists and thresholds, then saves detections and audio
 through the usual interface. The archive batch size is configurable and defaults
 to 10 files.
@@ -56,18 +56,16 @@ rules automatically.
 
 ## Manual Windows startup
 
-CPU inference was tested with Python 3.10.1 x64 and TensorFlow 2.8.0. Dependencies
-for a separate environment are listed in `requirements.txt`; a clean installation
-of that environment has not been separately verified.
+Install the dependencies from `requirements.txt` for CPU or
+`requirements-gpu.txt` for CUDA. Both use the same model and label CSV in
+`models-cpu.json` and `models-cuda.json`. The service verifies their SHA-256
+checksums and the 11,725-class output.
 
-Use the original model and label CSV listed in `../model/v3-manifest.json`. The
-service checks both SHA256 values at startup. The model includes all 11,560
-output classes and does not require a GPU for CPU inference.
-
-From the repository root:
+From the repository root, run the following CPU command. For CUDA, use
+`pc_analysis/gpu.py` with the same arguments.
 
 ```powershell
-python pc_analysis/server.py --model "C:/BirdNET-models/BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned.tflite" --labels "C:/BirdNET-models/BirdNET+_V3.0-preview3.1_Global_11K_Labels.csv" --cache "C:/BirdNET-data/cache" --threads 4 --bind 0.0.0.0 --allow-client 192.168.0.105 --advertise-ip 192.168.0.145
+python pc_analysis/server.py --model "C:/BirdNET-models/BirdNET+_V3.0_Global_12K_FP16.onnx" --labels "C:/BirdNET-models/BirdNET+_V3.0_Global_12K_Labels.csv" --cache "C:/BirdNET-data/cache" --port 8766 --bind 0.0.0.0 --allow-client 192.168.0.105 --advertise-ip 192.168.0.145
 ```
 
 The examples use `192.168.0.105` for the Pi and `192.168.0.145` for the computer.
@@ -94,10 +92,10 @@ In **Tools → Settings → Advanced Settings**, open **Where to analyze recordi
 
 1. Select the local BirdNET-Pi option for the default local mode.
 2. Select the remote computer option, enter its IPv4 address and archive batch
-   size, then save. The service must be running, and BirdNET V3 must be selected.
+   size, then save. The service must be running, and BirdNET+ Global 12K must be selected.
 
-Connectivity is checked before switching to remote analysis. If that check
-fails, the current analysis continues. Switching an active archive job restarts
+Settings can save a remote address while the computer is offline. Analysis
+waits and retries when the service is unavailable. Switching an active archive job restarts
 it with the new backend, excluding files whose results were already imported.
 Normal mode sends recordings individually; the batch size applies to archives.
 
@@ -126,29 +124,12 @@ results are retained. Reduce the batch size for large files: the limits are
 ## NVIDIA GPU
 
 GPU inference was tested on an RTX 2060 with 6 GB VRAM, driver 581.80, ONNX Runtime
-GPU 1.23.2, CUDA 12.9 and cuDNN 9.10.2.21. GPU dependencies use a separate Python
-environment; the TensorFlow CPU environment is retained for switching back.
+GPU 1.23.2, CUDA 12.9 and cuDNN 9.10.2.21. GPU dependencies use a separate Python environment from the ONNX CPU backend.
 Dependencies are listed in `requirements-gpu.txt`.
-
-The service uses the official
-`BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned.onnx` file from
-https://zenodo.org/records/20703646 with SHA256
-`69cfc8db3ebec163feb6329e546eb56e1aadac2a309f1ee99aecfabd1aa9bd24`.
-The checksum is verified at startup. To use it instead of the CPU service:
-
-```powershell
-python pc_analysis/gpu.py --model "C:/BirdNET-models/BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned.onnx" --labels "C:/BirdNET-models/BirdNET+_V3.0-preview3.1_Global_11K_Labels.csv" --cache "C:/BirdNET-data/gpu-cache" --port 8766 --bind 0.0.0.0 --allow-client 192.168.0.105 --advertise-ip 192.168.0.145
-```
 
 GPU and CPU caches are separate. Check `/health` for `backend=onnx-cuda`. If CUDA
 cannot initialize, the GPU service fails startup instead of silently switching
 to CPU. Tensor-shape bookkeeping operations may still run on the CPU.
-
-In a comparison of 10 recordings and 19 windows, detections at a 0.6 threshold
-matched. Probabilities were not bit-identical: the maximum observed difference
-was about 0.002, and some low-confidence predictions changed order. This does
-not guarantee identical decisions for every recording near the threshold.
-Archive retention follows the rules described above.
 
 Performance depends on the CPU and audio content. Allow for small floating-point
 differences when comparing backends; check detections near the chosen threshold

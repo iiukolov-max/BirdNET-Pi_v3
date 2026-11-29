@@ -41,7 +41,7 @@ function syslog_shell_exec($cmd, $sudo_user = null) {
 }
 
 if(isset($_GET['threshold'])) {
-  if ($config['MODEL'] == 'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned') {
+  if (in_array($config['MODEL'], ['BirdNET+_V3.0_Global_12K_FP16_pruned'], true)) {
     die('The species-list tester is available for V2.4. V3 uses the selected geographic filter.');
   }
   $threshold = $_GET['threshold'];
@@ -104,11 +104,11 @@ if(isset($_GET["latitude"])){
   }
   $sf_thresh = $_GET["sf_thresh"];
   $geo_model = $_GET['geo_model'] ?? ($config['GEO_MODEL'] ??
-    (file_exists('/etc/birdnet/geomodel-v3.enabled') ? 'v3.0.4' : 'legacy'));
-  if (!in_array($geo_model, array('off', 'legacy', 'v3.0.4'), true)) {
+    (file_exists('/etc/birdnet/geomodel-v3.enabled') ? 'v3.0.5' : 'legacy'));
+  if (!in_array($geo_model, array('off', 'legacy', 'v3.0.5'), true)) {
     die('Invalid geographic filter');
   }
-  if ($model == 'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned') {
+  if (in_array($model, ['BirdNET+_V3.0_Global_12K_FP16_pruned'], true)) {
     $sf_thresh = $_GET['geo_sf_thresh'] ?? $sf_thresh;
   }
   if (!is_numeric($sf_thresh) || $sf_thresh < 0.0005 || $sf_thresh > 0.99) {
@@ -185,7 +185,7 @@ if(isset($_GET["latitude"])){
   try {
     $latitude=birdnet_number($latitude,-90,90);$longitude=birdnet_number($longitude,-180,180);
     $minimum_time_limit=birdnet_number($minimum_time_limit,0,86400);
-    if (!in_array($model,['BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned','BirdNET_GLOBAL_6K_V2.4_Model_FP16','BirdNET_6K_GLOBAL_MODEL'],true)) throw new InvalidArgumentException('Invalid model');
+    if (!in_array($model,['BirdNET+_V3.0_Global_12K_FP16_pruned','BirdNET_GLOBAL_6K_V2.4_Model_FP16','BirdNET_6K_GLOBAL_MODEL'],true)) throw new InvalidArgumentException('Invalid model');
     if (!preg_match('/^[a-z]{2}(?:_[A-Z]{2})?$/D',$language)) throw new InvalidArgumentException('Invalid language');
     foreach ([$image_provider,$info_site,$color_scheme] as $value) if (!preg_match('/^[a-zA-Z0-9_.-]*$/D',$value)) throw new InvalidArgumentException('Invalid selection');
     $updates=array_merge($mode_fields,[
@@ -256,7 +256,7 @@ $config = get_config($force_reload=true);
 <script>
   document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('modelsel').addEventListener('change', function() {
-    document.getElementById('geoV3').style.display = this.value === 'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned' ? 'block' : 'none';
+    document.getElementById('geoV3').style.display = ['BirdNET+_V3.0_Global_12K_FP16_pruned'].includes(this.value) ? 'block' : 'none';
     if(this.value == "BirdNET_GLOBAL_6K_V2.4_Model_FP16"){
       document.getElementById("soft").style.display="unset";
     } else {
@@ -300,7 +300,7 @@ function sendTestNotification(e) {
       <label for="model">Select a Model: </label>
       <select id="modelsel" name="model" class="testbtn">
       <?php
-      $models = array("BirdNET_GLOBAL_6K_V2.4_Model_FP16", "BirdNET_6K_GLOBAL_MODEL", "BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned");
+      $models = array("BirdNET_GLOBAL_6K_V2.4_Model_FP16", "BirdNET_6K_GLOBAL_MODEL", "BirdNET+_V3.0_Global_12K_FP16_pruned");
       foreach($models as $modelName){
           $isSelected = "";
           if($config['MODEL'] == $modelName){
@@ -314,13 +314,13 @@ function sendTestNotification(e) {
       <p>Switching restores the selected model's own detection settings. Wait for
       confirmation before changing the model again. If startup fails, the previous
       model is restored automatically.</p>
-      <div id="geoV3" <?php if ($config['MODEL'] !== 'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned') echo 'style="display:none"'; ?>>
+      <div id="geoV3" <?php if (!in_array($config['MODEL'], ['BirdNET+_V3.0_Global_12K_FP16_pruned'], true)) echo 'style="display:none"'; ?>>
       <label for="geo_model">Geographic filter for V3:</label>
       <select name="geo_model" id="geo_model">
       <?php
-      $geo_current = $config['GEO_MODEL'] ?? (file_exists('/etc/birdnet/geomodel-v3.enabled') ? 'v3.0.4' : 'legacy');
+      $geo_current = $config['GEO_MODEL'] ?? (file_exists('/etc/birdnet/geomodel-v3.enabled') ? 'v3.0.5' : 'legacy');
       foreach (array('off' => 'Off', 'legacy' => 'BirdNET V2.4 range model',
-        'v3.0.4' => 'BirdNET Geomodel V3.0.4 — Global 14K, FP32 (14,082 labels)') as $value => $label) {
+        'v3.0.5' => 'BirdNET Geomodel V3.0.5 - Global 14K, FP32 (14,057 labels)') as $value => $label) {
         echo '<option value="' . $value . '"' . ($geo_current === $value ? ' selected' : '') . '>' . $label . '</option>';
       }
       ?>
@@ -436,12 +436,8 @@ function runProcess() {
 </script>
 
       <dl>
-      <dt>BirdNET+ V3.0 Preview (preview3.1)</dt>
-      <br>
-      <dd id="ddnewline">No human-voice filter; sensitivity is fixed at 1.0.
-      The geographic filter is matched by species name; unmatched species remain
-      unrestricted. Both older acoustic models remain available for rollback.</dd>
-      <br>
+      <dt>BirdNET+ Global 12K 3.0.1</dt>
+      <dd>FP16 pruned TFLite with 11,725 sound classes. Geomodel V3.0.5 matches species by BirdNET ID.</dd>
       <dt>BirdNET_GLOBAL_6K_V2.4_Model_FP16 (2023)</dt>
       <br>
       <dd id="ddnewline">This is the BirdNET-Analyzer model, released in 2023. Currently it  supports over 6,000 species worldwide, giving quite good species coverage for people in most of the world.</dd>

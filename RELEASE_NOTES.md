@@ -1,3 +1,15 @@
+# BirdNET-Pi V3.0.1
+
+- Default acoustic model is BirdNET+ Global 12K 3.0.1. Raspberry Pi runs FP16 pruned TFLite. The Windows package runs the full FP16 ONNX model on CPU or NVIDIA CUDA.
+- BirdNET Geomodel 3.0.5 joins the acoustic taxonomy by BirdNET ID. The existing location, occurrence threshold and choice to disable geographic filtering are preserved.
+- Archive disk-limit cleanup selects the oldest audio across Archive and Extracted/By_Date. It removes the audio's hard links and matching PNGs as one group and skips protected recordings.
+- The Pi client and Windows server validate the same model and labels. Update both for remote analysis. Existing archive progress remains in SQLite.
+- Fresh installations and updates download checksum-pinned weights and labels from the [official BirdNET release](https://zenodo.org/records/24362980).
+
+See [installation and updates](README.md) and [Windows analysis package setup](pc_analysis/README.md).
+
+---
+
 # BirdNET-Pi V3 - Preview 13
 
 - Move the persistent system journal switch into **Advanced Settings → Logging**, above the service log levels.
@@ -213,4 +225,3 @@ sudo journalctl -u birdnet_recording.service -b
 - Clear ALL data stops manual analysis before deleting audio, prevents recording restoration during cleanup, and serializes with Settings/manual start. Its confirmation now states that SQLite detection history and settings remain while audio, plots and BirdDB.txt are cleared.
 - Economy recording uses CPU0 at600MHz on the tested Pi and one FFmpeg encoder thread. Manual analysis uses the original CPU mask, two V3 inference threads and an adaptive frequency cap. Normal mode and controller shutdown restore original CPU settings. Eight CPU-policy tests and a real recording-to-analysis transition passed; a fresh reboot of this new controller remains untested.
 - Settings has a separate Services block below Model, with launch permissions for live audio, statistics, daily charts, the spectrogram viewer, log viewer and web terminal. Unchecked services are stopped and cannot start through systemd, mode switches or reboot. Recording and automatic/manual analysis cannot be restricted by these checkboxes; the selected mode still determines when analysis runs. Fresh installations default to all permissions enabled, Normal mode, full acoustic V3 preview3.1 and Geomodel V3.0.4. The pinned download manifest now includes both geomodel assets. Existing configurations are retained.
-

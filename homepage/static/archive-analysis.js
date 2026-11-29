@@ -44,7 +44,7 @@
         set('eta',eta);
       }
       const errors=[];
-      if (s.remote_error) errors.push(labels.remote_wait || s.remote_error);
+      if (s.remote_error) errors.push((labels.remote_wait || '') + ' ' + s.remote_error);
       if (s.failed) errors.push(t('failed',{n:number(s.failed)}));
       if (s.missing) errors.push(t('missing',{n:number(s.missing)}));
       if (s.status==='interrupted') errors.push(labels.interrupted);

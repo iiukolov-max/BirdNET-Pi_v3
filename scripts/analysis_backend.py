@@ -1,9 +1,10 @@
 """Validated local/remote analysis selection shared by Settings and workers."""
 import ipaddress,json,urllib.request
+from utils.v3_taxonomy import GLOBAL_12K
 
-V3='BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned'
-MODEL_SHA='f4af6290690e0031cd785d4c810167af83467ce1426f4eba249ca994681000db'
-LABELS_SHA='8124b0ea2d187104c5e2cd95a0f937165647e20349c8fd34d4d5ef991821f8f0'
+V3 = GLOBAL_12K
+MODEL_SHA = 'ae9c42ae50e39f4d70fb1e5a90549456f8357a183450b60afb88d3f1061f8928'
+LABELS_SHA = '88d976477fac81127ac8ac4c215c37749d0a6537944112ea606d321317cb7640'
 KEYS={'ANALYSIS_BACKEND','REMOTE_ANALYSIS_IP','REMOTE_ANALYSIS_BATCH'}
 NETWORKS=[ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')]
 _endpoints={}
@@ -29,7 +30,9 @@ def validate_settings(config):
 def validate(config,check=False):
     mode,host,batch=validate_settings(config)
     if mode=='remote':
-        if clean(config.get('MODEL',''))!=V3:raise ValueError('Remote computer analysis currently requires BirdNET V3')
+        model = clean(config.get('MODEL', ''))
+        if model != V3:
+            raise ValueError('Remote computer analysis currently requires BirdNET V3')
         if check:endpoint(config,refresh=True)
     return mode,host,batch
 
@@ -45,13 +48,13 @@ def endpoint(config,refresh=False):
     _endpoints.pop(host,None)
     direct='http://'+host+':8766'
     try:health(direct);_endpoints[host]=direct;return direct
-    except (OSError,ValueError):pass
+    except (OSError,ValueError) as error: direct_error = error
     # Existing installations may retain an authenticated reverse SSH tunnel.
     # Never use a tunnel to a different computer than the configured LAN IP.
     try:
         forwarded='http://127.0.0.1:8766';data=health(forwarded)
         if host in data.get('addresses',[]):_endpoints[host]=forwarded;return forwarded
     except (OSError,ValueError):pass
-    raise OSError('Analysis computer '+host+' is unavailable on port 8766; start its service')
+    raise OSError('Analysis computer '+host+':8766 could not be used: '+str(direct_error)) from direct_error
 
 def forget(config):_endpoints.pop(clean(config.get('REMOTE_ANALYSIS_IP','')),None)

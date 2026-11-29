@@ -12,6 +12,7 @@ try:
 except ModuleNotFoundError:
     from ..settings_plan import HOT_KEYS
 import threading
+from .v3_taxonomy import GLOBAL_12K, labels_12k
 
 _settings = None
 _settings_stamp = None
@@ -110,6 +111,9 @@ def get_language(language=None):
     if get_settings()['MODEL'] == 'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned':
         for row in v3_label_rows():
             ret.setdefault(row['sci_name'], row['com_name'] or row['sci_name'])
+    elif get_settings()['MODEL'] == GLOBAL_12K:
+        for sci_name, common_name in labels_12k(MODEL_PATH, language).values():
+            ret.setdefault(sci_name, common_name or sci_name)
     return ret
 
 
@@ -133,6 +137,8 @@ def get_model_labels(model=None):
         model = get_settings()['MODEL']
     if model == 'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned':
         return [row['sci_name'] for row in v3_label_rows()]
+    if model == GLOBAL_12K:
+        return list(labels_12k(MODEL_PATH).values())
     file_name = os.path.join(MODEL_PATH, f'{model}_Labels.txt')
     with open(file_name) as f:
         labels = [line.strip() for line in f.readlines()]

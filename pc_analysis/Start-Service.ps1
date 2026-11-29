@@ -10,7 +10,7 @@ try {
  if(!$Backend){$Backend='cuda'}
  $taskReady=$null
  try {$taskReady=Invoke-RestMethod -Uri ('http://127.0.0.1:'+$Port+'/health') -TimeoutSec 3} catch {}
- if($taskReady.ready -and $taskReady.model_sha256 -ne 'f4af6290690e0031cd785d4c810167af83467ce1426f4eba249ca994681000db'){throw 'Port 8766 is occupied by a different service'}
+ if($taskReady.ready -and ($taskReady.model_sha256 -ne 'ae9c42ae50e39f4d70fb1e5a90549456f8357a183450b60afb88d3f1061f8928' -or $taskReady.labels_sha256 -ne '88d976477fac81127ac8ac4c215c37749d0a6537944112ea606d321317cb7640' -or $taskReady.backend -ne ('onnx-'+$Backend))){throw 'The selected port already serves a different model or backend. Stop the previous BirdNET service and retry.'}
  if(!$taskReady.ready){
   $taskAddress=[IPAddress]::Parse($PiAddress)
   if($taskAddress.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork){throw 'Use a LAN IPv4 address for the Pi'}
@@ -19,11 +19,11 @@ try {
   if(!$taskAddresses.Count){throw 'No active physical LAN IPv4 address found'}
   $taskPython=Join-Path $PSScriptRoot ('.venv-'+$Backend+'/Scripts/python.exe')
   if(!(Test-Path -LiteralPath $taskPython)){throw 'Run Setup-Service.ps1 first'}
-  $taskModel=if($Backend -eq 'cuda'){'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned.onnx'}else{'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned.tflite'}
+  $taskModel='BirdNET+_V3.0_Global_12K_FP16.onnx'
   $taskEntry=if($Backend -eq 'cuda'){'gpu.py'}else{'server.py'}
   $taskData=Join-Path $PSScriptRoot 'data'
   [IO.Directory]::CreateDirectory($taskData) | Out-Null
-  $taskArgs=@('-u',(Join-Path $PSScriptRoot $taskEntry),'--model',(Join-Path $PSScriptRoot ('models/'+$taskModel)),'--labels',(Join-Path $PSScriptRoot 'models/BirdNET+_V3.0-preview3.1_Global_11K_Labels.csv'),'--cache',(Join-Path $taskData ('cache-'+$Backend)),'--port',[string]$Port,'--bind','0.0.0.0','--allow-client',$taskAddress.ToString())
+  $taskArgs=@('-u',(Join-Path $PSScriptRoot $taskEntry),'--model',(Join-Path $PSScriptRoot ('models/'+$taskModel)),'--labels',(Join-Path $PSScriptRoot 'models/BirdNET+_V3.0_Global_12K_Labels.csv'),'--cache',(Join-Path $taskData ('cache-'+$Backend)),'--port',[string]$Port,'--bind','0.0.0.0','--allow-client',$taskAddress.ToString())
   foreach($taskIP in $taskAddresses){$taskArgs+=@('--advertise-ip',$taskIP)}
   $taskQuoted=@($taskArgs | ForEach-Object {'"'+$_+'"'})
   $taskStamp=Get-Date -Format 'yyyyMMdd-HHmmss'

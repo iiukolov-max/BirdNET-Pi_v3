@@ -1,13 +1,12 @@
 # Updates, fork migration and recovery
 
-Preview 10 selects the separate Bookworm/Python 3.11 or Trixie/Python 3.13
-optimized TFLite package from a pinned runtime matrix. See
-[TFLite runtime compatibility](TFLITE_RUNTIME.md). Earlier release tags remain
-pinned to their earlier runtime. The Bookworm native component is checked in
-isolated userspace; a complete fresh Bookworm installation is not certified by
-that check.
-
-This candidate has been checked with local Git and SQLite fixtures. Privileged service changes, dependency installation and model loading were simulated in those tests. A full device upgrade and a fresh hardware installation remain untested. Keep an existing card available for playback; use a separate card for installation testing.
+Release v3.0.1 replaces the Preview acoustic model with Global 12K 3.0.1
+and Geomodel 3.0.4 with Geomodel 3.0.5. The update verifies the new assets
+and migrates the model settings while preserving recording and analysis
+preferences. Existing detections, review data and the archive remain in place.
+Update the Windows package when the Pi uses remote inference. Let any manual
+archive job finish or stop it before updating. Its imported results remain
+in the archive ledger.
 
 ## Fresh installation versus migration
 

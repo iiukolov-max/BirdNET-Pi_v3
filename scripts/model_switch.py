@@ -14,13 +14,14 @@ import analysis_backend
 import system_journal
 from settings_plan import HOT_KEYS
 from prepare_microphone import capture_devices
+from utils.v3_taxonomy import GLOBAL_12K, GEO_305
 
 BASE = Path(__file__).resolve().parent.parent
 CONFIG = BASE / 'birdnet.conf'
 STATE = BASE / '.model-profiles.json'
 READY = BASE / '.model-ready.json'
 PAUSE_MARKER = Path('/run/birdnet-archive-recording-pause.json')
-V3 = 'BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned'
+V3 = GLOBAL_12K
 MODELS = ('BirdNET_GLOBAL_6K_V2.4_Model_FP16', 'BirdNET_6K_GLOBAL_MODEL', V3)
 KEYS = ('CONFIDENCE', 'SENSITIVITY', 'SF_THRESH', 'DATA_MODEL_VERSION', 'PRIVACY_THRESHOLD', 'GEO_MODEL')
 
@@ -149,7 +150,7 @@ def apply(candidate):
     if target != before['MODEL']:
         defaults = {k: before[k] for k in KEYS if k in before}
         if target == V3:
-            defaults.update(SENSITIVITY='1.0', PRIVACY_THRESHOLD='0', CONFIDENCE='0.6')
+            defaults.update(SENSITIVITY='1.0', GEO_MODEL='v3.0.5')
         elif before['MODEL'] == V3:
             # A legacy model selected for the first time must inherit a legacy
             # profile, not V3's forced sensitivity/privacy values.
@@ -157,19 +158,18 @@ def apply(candidate):
                                    PRIVACY_THRESHOLD='0', SF_THRESH='0.03', DATA_MODEL_VERSION='1')
             defaults = next((profiles[name] for name in MODELS[:2] if name in profiles), legacy_defaults)
         for key, val in profiles.get(target, defaults).items():
+            if key == 'GEO_MODEL' and after.get(key) != before.get(key):
+                continue
             candidate = replace(candidate, key, val)
-    # The preview exports probabilities and has no Human class.
     geo_mode = values(candidate).get('GEO_MODEL', 'legacy')
-    if geo_mode not in ('off', 'legacy', 'v3.0.4'):
+    if geo_mode not in ('off', 'legacy', 'v3.0.5'):
         raise ValueError('Unknown geographic filter')
-    if target == V3 and geo_mode == 'v3.0.4':
-        for name in ('BirdNET+_Geomodel_V3.0.4_Global_14K_FP32.tflite',
-                     'BirdNET+_Geomodel_V3.0.4_Global_14K_Labels.txt'):
+    if target == V3 and geo_mode == 'v3.0.5':
+        for name in (GEO_305 + '_FP32.tflite', GEO_305 + '_Labels.csv'):
             if not (BASE / 'model' / name).is_file():
                 raise ValueError('Geomodel V3 files are missing; current settings retained')
     if target == V3:
         candidate = replace(candidate, 'SENSITIVITY', '1.0')
-        candidate = replace(candidate, 'PRIVACY_THRESHOLD', '0')
     effective=values(candidate)
     changed=changed_settings(before,effective)
     if not changed:return target

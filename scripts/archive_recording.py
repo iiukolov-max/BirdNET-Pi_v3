@@ -9,12 +9,12 @@ import queue
 import threading
 import shutil
 import signal
-import stat
 import subprocess
 import time
 from utils.audio_log import emit
 from utils.audio_snapshot import read as read_audio
 from utils.audio_metrics import Levels, Period, StderrTail
+from cleanup_by_date import purge
 
 FORMATS = {'flac': ('flac', 'flac'), 'mp3': ('libmp3lame', 'mp3'),
            'ogg': ('libvorbis', 'ogg'), 'opus': ('libopus', 'ogg'), 'wav': ('pcm_s16le', 'wav')}
@@ -45,38 +45,20 @@ def disk_free(root):
     except OSError:return None
 
 
-def cleanup(root, trigger=85, target=85, batch=100, usage=shutil.disk_usage):
-    """Delete only closed recorder-owned archive files, never detection audio."""
+def cleanup(root, trigger=85, target=85, batch=100, usage=shutil.disk_usage, conf=None):
+    """Free space through the same grouped purge used by the periodic check."""
     root = Path(root)
     if root.is_symlink() or not (root / '.birdnet-archive').is_file():
         raise ValueError('Unrecognized archive directory')
-    disk = usage(root)
-    low = max(disk.total * (100-trigger)/100, 512*1024**2)
-    goal = max(disk.total * (100-target)/100, 1024**3)
-    if disk.free >= low:
-        return 0
-    candidates=[]
-    for p in root.iterdir():
-        s=p.lstat()
-        if PATTERN.fullmatch(p.name) and stat.S_ISREG(s.st_mode):
-            candidates.append((p.name,p,s.st_ino,s.st_dev))
-    candidates.sort()  # Recorder timestamps, rather than copy-dependent mtime.
-    deleted=0
-    for offset in range(0,len(candidates),batch):
-        count=0
-        for _,p,inode,device in candidates[offset:offset+batch]:
-            try:
-                s=p.lstat()
-                if stat.S_ISREG(s.st_mode) and (s.st_ino,s.st_dev)==(inode,device):
-                    p.unlink();count+=1
-            except FileNotFoundError:
-                pass
-        deleted+=count
-        disk=usage(root)
-        log('archive_cleanup_batch', files=count, free_bytes=disk.free, target_free_bytes=int(goal))
-        if disk.free>=goal:
-            return deleted
-    raise RuntimeError('Archive cleanup cannot restore free-space reserve; recording paused')
+    if conf is None:
+        conf = {'RECS_DIR': str(root.parent), 'EXTRACTED': str(root.parent / 'Extracted'),
+                'OPERATION_MODE': 'archive'}
+    result = purge(trigger=trigger, target=target, batch=batch, usage=usage, conf=conf)
+    deleted = result.get('deleted_inodes', 0)
+    if deleted:
+        log('archive_cleanup_batch', files=deleted, free_bytes=result['free_after'],
+            target_free_bytes=result['goal_free'])
+    return deleted
 
 
 def record(conf):
@@ -98,7 +80,7 @@ def record(conf):
             log('archive_recovery_required', path=str(p))
     trigger=target=int(conf.get('ARCHIVE_MAX_USED_PERCENT','85'))
     batch=100
-    cleanup(root,trigger,target,batch)
+    cleanup(root,trigger,target,batch,conf=conf)
     if conf.get('RTSP_STREAM','').strip():raise ValueError('Archive mode currently supports the microphone input')
     try:
         device=subprocess.check_output(['python3','/usr/local/bin/prepare_microphone.py','--pulse','--device',conf.get('REC_CARD','default')],text=True).strip()
@@ -181,7 +163,7 @@ def record(conf):
         while True:
             if time.monotonic()-last_cleanup>10 and not stopping:
                 trigger=target=cleanup_limit(trigger)
-                cleanup(root,trigger,target,batch);last_cleanup=time.monotonic()
+                cleanup(root,trigger,target,batch,conf=conf);last_cleanup=time.monotonic()
             if errors:raise RuntimeError(errors[0])
             try:data=chunks.get(timeout=1)
             except queue.Empty:

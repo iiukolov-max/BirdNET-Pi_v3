@@ -320,6 +320,7 @@ def main():
     parser.add_argument('--python',type=Path,default=Path(sys.executable))
     parser.add_argument('--assets-dir',type=Path)
     parser.add_argument('--force',action='store_true');parser.add_argument('--strict',action='store_true')
+    parser.add_argument('--legacy-preview',action='store_true', help='Install the historical Preview 3.1 optimization')
     parser.add_argument('--no-services',action='store_true');parser.add_argument('--recover',action='store_true')
     parser.add_argument('--worker',choices=('original','candidate'))
     parser.add_argument('--compatibility',action='store_true')
@@ -327,6 +328,8 @@ def main():
     args=parser.parse_args()
     if args.worker:worker(args);return
     if args.recover:restore(args.root.resolve());return
+    if not args.legacy_preview:
+        return
     signal.signal(signal.SIGTERM,lambda *_:(_ for _ in ()).throw(RuntimeError('Runtime installation interrupted')))
     try:install(args)
     except Exception as error:

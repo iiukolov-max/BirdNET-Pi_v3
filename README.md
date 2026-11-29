@@ -1,17 +1,17 @@
 # BirdNET-Pi V3
 
-Local acoustic monitoring based on [Nachtzuster/BirdNET-Pi](https://github.com/Nachtzuster/BirdNET-Pi), with BirdNET+ V3 Preview, recording modes and manual detection review.
+Local acoustic monitoring based on [Nachtzuster/BirdNET-Pi](https://github.com/Nachtzuster/BirdNET-Pi), with BirdNET+ Global 12K 3.0.1, geographic filtering, recording modes and manual detection review.
 
-**Current release:** [v3-preview.13](https://github.com/iiukolov-max/BirdNET-Pi_v3/releases/tag/v3-preview.13) Р’В· [Release notes](RELEASE_NOTES.md) Р’В· [Published releases](https://github.com/iiukolov-max/BirdNET-Pi_v3/releases)
+**Current release:** [v3.0.1](https://github.com/iiukolov-max/BirdNET-Pi_v3/releases/tag/v3.0.1) Р’В· [Release notes](RELEASE_NOTES.md) Р’В· [Published releases](https://github.com/iiukolov-max/BirdNET-Pi_v3/releases)
 
 ## Features
 
-- BirdNET+ V3 recognition with geographic filtering; earlier models remain selectable.
+- BirdNET+ Global 12K with 11,725 sound classes, including 9,788 bird species, and BirdNET Geomodel 3.0.5 matched by BirdNET ID.
 - **Normal** automatic monitoring and **Economy** recording with manual archive analysis.
-- Local Pi analysis or optional [Windows CPU/NVIDIA CUDA analysis](pc_analysis/README.md) for V3 Preview3.1.
+- Local inference with the FP16 pruned TFLite export or [Windows CPU/NVIDIA CUDA inference](pc_analysis/README.md) with the full FP16 ONNX export.
 - Manual TP/FP review, CSV export and [durable archive analysis history](docs/ANALYSIS_HISTORY.md).
 - [Fast Settings](docs/SETTINGS.md): apply only changes and control optional services.
-- Recordings with ordered spectrogram loading, Overview summaries and safe cleanup of confirmed zero-result archive originals.
+- Disk-limit cleanup removes the oldest archive and detection audio together with linked copies and matching PNG spectrograms. Protected recordings are skipped.
 
 ## Install
 
@@ -19,10 +19,10 @@ The Raspberry Pi configuration was tested on **Raspberry Pi OS Lite 64-bit Trixi
 
 Orange Pi support was contributed and hardware-tested by [miketimofeev](https://github.com/miketimofeev) in [PR #1: Add orangepi support](https://github.com/iiukolov-max/BirdNET-Pi_v3/pull/1). Our integration and reboot checks were performed on Raspberry Pi. The installer uses the current account and its home directory rather than requiring the username `pi`.
 
-Install the latest published preview:
+Install the current release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iiukolov-max/BirdNET-Pi_v3/v3-preview.13/newinstaller.sh -o birdnet-install.sh && BIRDNET_FORK_REF=v3-preview.13 bash birdnet-install.sh
+curl -fsSL https://raw.githubusercontent.com/iiukolov-max/BirdNET-Pi_v3/v3.0.1/newinstaller.sh -o birdnet-install.sh && BIRDNET_FORK_REF=v3.0.1 bash birdnet-install.sh
 ```
 
 For **Raspberry Pi Zero 2 W without a display or camera**, add `--zero2-headless` to the installer command. This Raspberry Pi profile backs up boot settings, applies `cma=0` and `gpu_mem=16`, disables graphics/camera and adds 1 GiB disk swap while retaining zram. Do not select this profile for Orange Pi.
@@ -33,13 +33,18 @@ The fresh installer refuses an existing installation. See [updates and recovery]
 
 The optional [optimized TFLite runtime](docs/TFLITE_RUNTIME.md) has separate ARM64 packages for Bookworm/Python 3.11 and Trixie/Python 3.13. Bookworm native-component checks do not establish a complete Bookworm installation test.
 
-## Validation and limitations
+## Global 12K on Raspberry Pi and Windows
 
-- Raspberry Pi checks cover real Normal/Economy transitions and reboots, recording new 30-second FLAC files, analysis and disabled optional services remaining stopped.
-- A Zero 2 W archive run processed 60 FLAC recordings without failures; warm processing averaged about 18.1 seconds per 30-second file. This is a device-specific measurement. Two inference threads are retained; the full V3 model remains in use.
-- Orange Pi hardware testing is credited to the contributor. The new release's additional recording-mode and service-policy features have not been hardware-tested by us on Orange Pi.
-- V3 is a developer preview. Its human-voice filter is unavailable and sensitivity is fixed at 1.0. Geographic filtering matches species names; unmatched species remain unrestricted.
-- An uninterrupted clean installation of the final Preview 4 source, a complete existing-device upgrade, attached RTC operation and long-term endurance remain to be verified. Updater backups exclude the complete audio archive; full automatic update rollback is unavailable.
+The default model is Global 12K 3.0.1 with Geomodel 3.0.5. The geographic
+filter uses the device coordinates and recording date. Acoustic classes absent
+from the geomodel remain eligible. The V2.4 and original 6K models remain available
+for local inference. V3 sensitivity is fixed at 1.0.
+
+Existing Preview 3.1 installations switch to Global 12K during the normal Pi
+code update. Geomodel 3.0.4 switches to 3.0.5. The updater retains location,
+thresholds, recording mode and remote computer settings. For remote analysis,
+update the PC package as well. The installer verifies model and label hashes from
+the [official model release](https://zenodo.org/records/24362980).
 
 ## Documentation and sources
 

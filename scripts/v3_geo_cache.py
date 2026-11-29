@@ -4,16 +4,18 @@ import os
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from utils.models import get_meta_model, get_geo_v3_labels, GEO_V3_NAME, tflite
+from utils.models import get_meta_model, get_geo_v3_labels, GEO_V3_MODELS, tflite
 from utils.helpers import get_model_labels, MODEL_PATH
 import numpy as np
 
 
 def main():
     request = json.load(sys.stdin)
-    if request.get('geo_v3'):
-        labels = get_geo_v3_labels()
-        model = tflite.Interpreter(os.path.join(MODEL_PATH, GEO_V3_NAME + '_FP32.tflite'), num_threads=1)
+    mode = request.get('geo_mode', 'v3.0.5' if request.get('geo_v3') else 'legacy')
+    if mode in GEO_V3_MODELS:
+        labels = get_geo_v3_labels(mode)
+        path = os.path.join(MODEL_PATH, GEO_V3_MODELS[mode] + '_FP32.tflite')
+        model = tflite.Interpreter(path, num_threads=1)
         model.allocate_tensors()
         input_info = model.get_input_details()[0]
         output_info = model.get_output_details()[0]

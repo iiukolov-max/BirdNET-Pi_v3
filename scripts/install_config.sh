@@ -43,8 +43,8 @@ LONGITUDE=$LONGITUDE
 #______________________used for detecting bird audio.__________________________#
 #_It's recommended that you only change these values through the web interface.#
 
-MODEL=BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned
-GEO_MODEL=v3.0.4
+MODEL=BirdNET+_V3.0_Global_12K_FP16_pruned
+GEO_MODEL=v3.0.5
 ANALYSIS_BACKEND=local
 REMOTE_ANALYSIS_IP=
 REMOTE_ANALYSIS_BATCH=10

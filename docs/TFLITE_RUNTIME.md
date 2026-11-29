@@ -1,5 +1,7 @@
 # TFLite runtime for Raspberry Pi OS
 
+Global 12K 3.0.1 uses the installed TFLite interpreter and the official FP16 pruned model. The optional package described below is the historical Preview 3.1 optimization. Its installer requires `--legacy-preview` on the current source tree.
+
 The optional optimized runtime is distributed separately in
 [birdnet-tflite-runtime v2.17.1.post3](https://github.com/iiukolov-max/birdnet-tflite-runtime/releases/tag/v2.17.1.post3).
 Preview 10 selects a checksum-pinned native wheel from its runtime matrix:

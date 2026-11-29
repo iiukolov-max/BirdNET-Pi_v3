@@ -44,7 +44,10 @@ def cleanup(base,protected,threshold=95,behavior='purge',usage=shutil.disk_usage
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--dry-run',action='store_true');args=parser.parse_args()
     conf=get_settings()
-    if conf.get('OPERATION_MODE','normal')=='archive':return
+    if conf.get('OPERATION_MODE','normal')=='archive':
+        from cleanup_by_date import purge
+        print(json.dumps(purge(conf=conf, dry_run=args.dry_run)))
+        return
     base=Path(conf['EXTRACTED'])/'By_Date'
     if not base.exists():raise ValueError('Extracted directory is missing')
     with (base.parent/'.normal-cleanup.lock').open('a') as stream:

@@ -20,10 +20,10 @@ import urllib.request
 import urllib.parse
 import zipfile
 import ipaddress
-from analysis_backend import endpoint,forget,validate as validate_backend
-
-MODEL_SHA='f4af6290690e0031cd785d4c810167af83467ce1426f4eba249ca994681000db'
-LABELS_SHA='8124b0ea2d187104c5e2cd95a0f937165647e20349c8fd34d4d5ef991821f8f0'
+from analysis_backend import (
+    LABELS_SHA, MODEL_SHA, endpoint, forget,
+    validate as validate_backend,
+)
 
 class RemoteAnalysisStopped(InterruptedError):pass
 
@@ -71,20 +71,23 @@ class Predictions:
     chunk_duration=3
     def __init__(self,conf):
         from utils.helpers import get_model_labels
-        from utils.models import get_geo_v3_labels,GEO_CACHE_WORKER
-        if conf['MODEL']!='BirdNET+_V3.0-preview3.1_Global_11K_FP16_pruned':
-            raise ValueError('Remote worker currently supports V3 Preview 3.1 only')
-        mode=conf.get('GEO_MODEL','v3.0.4' if Path('/etc/birdnet/geomodel-v3.enabled').is_file() else 'legacy')
-        if mode not in ('v3.0.4','off','legacy'):raise ValueError('Unknown geographic mode')
-        self._geomodel_v3=mode=='v3.0.4';self.off=mode=='off'
-        self.labels=get_model_labels(conf['MODEL'])
-        self.geo_labels=get_geo_v3_labels() if self._geomodel_v3 else get_model_labels('BirdNET_GLOBAL_6K_V2.4_Model_FP16')
+        from utils.models import get_geo_v3_labels, GEO_CACHE_WORKER, GEO_V3_MODELS
+        from utils.v3_taxonomy import GLOBAL_12K
+        validate_backend(conf)
+        mode=conf.get('GEO_MODEL','v3.0.5' if Path('/etc/birdnet/geomodel-v3.enabled').is_file() else 'legacy')
+        if mode not in ('off', 'legacy', *GEO_V3_MODELS):
+            raise ValueError('Unknown geographic mode')
+        self._geomodel_v3 = mode in GEO_V3_MODELS
+        self.off = mode == 'off'
+        self.labels = get_model_labels(GLOBAL_12K)
+        self.geo_labels = (get_geo_v3_labels(mode, GLOBAL_12K)
+                           if self._geomodel_v3 else get_model_labels('BirdNET_GLOBAL_6K_V2.4_Model_FP16'))
         self.unknown=set(self.labels)-set(self.geo_labels)
         self.position=(conf.getfloat('LATITUDE'),conf.getfloat('LONGITUDE'))
         self.cache={}
         if not self.off:
             query={'lat':self.position[0],'lon':self.position[1],'version':conf.getint('DATA_MODEL_VERSION'),
-                   'geo_v3':self._geomodel_v3,'threshold':conf.getfloat('SF_THRESH')}
+                   'geo_mode':mode,'threshold':conf.getfloat('SF_THRESH')}
             run=subprocess.run([sys.executable,GEO_CACHE_WORKER],input=json.dumps(query),capture_output=True,text=True,check=True,timeout=180)
             self.cache=json.loads(run.stdout)
         self.rows=collections.deque()
@@ -118,7 +121,7 @@ class Predictions:
 
     def get_species_list(self):
         if self.off:return []
-        return list({self.geo_labels[i] for i in self.cache[self.week]}|self.unknown)
+        return list(({self.geo_labels[i] for i in self.cache[self.week]} - {None}) | self.unknown)
 
     def predict_top(self,chunk,count):
         if not self.rows:raise ValueError('Remote response contains too few audio windows')
@@ -206,12 +209,12 @@ def worker():
                     url=endpoint(conf);response=request(url,body);break
                 except urllib.error.HTTPError as error:
                     if error.code<500:raise RuntimeError('PC rejected batch: '+error.read(1000).decode(errors='replace')) from error
-                    state.update(status='loading',remote_error='PC service unavailable; retrying');jobs.publish(state);time.sleep(10)
+                    state.update(status='loading',remote_error=str(error)[:500]);jobs.publish(state);time.sleep(10)
                 except InterruptedError:
                     raise
-                except (OSError,http.client.HTTPException):
+                except (OSError,http.client.HTTPException) as error:
                     forget(conf)
-                    state.update(status='loading',remote_error='PC service unavailable; retrying');jobs.publish(state);time.sleep(10)
+                    state.update(status='loading',remote_error=str(error)[:500]);jobs.publish(state);time.sleep(10)
             results=response.get('items',[])
             if len(results)!=len(identities) or {r['member'] for r in results}!=set(identities):raise ValueError('Batch result set mismatch')
             state.update(status='running',remote_error='',service_backend=response.get('backend','unknown'),transport='ssh' if '127.0.0.1' in url else 'lan')

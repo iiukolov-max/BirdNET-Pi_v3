@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
+exclusions="$root/scripts/disk_check_exclude.txt"
+if [ ! -e "$exclusions" ]; then
+  (umask 002; set -o noclobber; printf '##start\n##end\n' > "$exclusions")
+fi
 sudo /usr/bin/python3 "$root/scripts/install_sqlite_runtime.py"
 sudo /usr/bin/python3 "$root/scripts/install_rtc.py"
 sudo install -d /etc/systemd/system/birdnet_analysis.service.d /etc/systemd/system/birdnet_recording.service.d
