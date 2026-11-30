@@ -110,6 +110,22 @@ def publish(state):
     tmp.write_text(json.dumps(state));os.replace(tmp,STATE)
 
 
+def recent_rate(started, now):
+    # Completion timestamps already survive worker retries and status polling.
+    window_start = max(started, now - 300)
+    with closing(sqlite3.connect(Path(DB_PATH).as_uri() + '?mode=ro', uri=True, timeout=10)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='archive_processed'").fetchone():
+            return None
+        count, first = db.execute(
+            'SELECT COUNT(*), MIN(processed) FROM archive_processed WHERE processed BETWEEN ? AND ?',
+            (window_start, now),
+        ).fetchone()
+    # Treat the first completion as the baseline, especially after a long pause.
+    if count < 2 or now - first < 30:
+        return None
+    return 60 * (count - 1) / (now - first)
+
+
 def status():
     try:state=json.loads(STATE.read_text())
     except (FileNotFoundError,ValueError):state={}
@@ -140,15 +156,16 @@ def status():
     snapshot=set(state.pop('snapshot',[]))
     state['new_pending']=sum(p.name not in snapshot for p in waiting) if active and snapshot else 0
     count=state.get('processed',0);total=state.get('total',0)
-    seconds=state.get('processing_seconds',0)
-    elapsed=max(0,time.time()-state.get('started',time.time()))
-    state['elapsed_seconds']=elapsed
-    state['files_per_minute']=60*count/seconds if count and seconds else None
+    now = time.time()
+    started = state.get('started', now)
+    state['elapsed_seconds'] = max(0, now - started)
+    rate = recent_rate(started, now) if active and state.get('status') == 'running' and count else None
+    state['files_per_minute'] = rate
     remaining=max(0,total-count-state.get('failed',0)-state.get('missing',0))
     state['job_remaining']=remaining
-    eta=max(0,seconds/count*remaining-(time.time()-state.get('current_started',time.time()))) if active and state.get('status')=='running' and count else None
+    eta = 60 * remaining / rate if rate else None
     state['eta_seconds']=eta
-    state['expected_finish']=dt.datetime.fromtimestamp(time.time()+eta).astimezone().isoformat() if eta is not None else None
+    state['expected_finish']=dt.datetime.fromtimestamp(now+eta).astimezone().isoformat() if eta is not None else None
     conf=get_settings();disk=shutil.disk_usage(conf['RECS_DIR'])
     try:
         rate=json.loads((BASE/'.archive-rate.json').read_text())
